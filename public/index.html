@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventario Pro</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+</head>
+<body>
+
+    <div id="auth-view" class="auth-wrapper">
+        <div class="auth-card">
+            <h1 id="auth-title">Bienvenido</h1>
+            <p id="auth-subtitle">Accede a tu panel de control</p>
+            
+            <form id="authForm">
+                <div class="form-group hidden" id="group-nombre">
+                    <input type="text" id="nombre" placeholder="Nombre completo">
+                </div>
+                <div class="form-group">
+                    <input type="email" id="email" placeholder="Correo electrónico" required>
+                </div>
+                <div class="form-group">
+                    <input type="password" id="password" placeholder="Contraseña" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="auth-btn-text" style="width: 100%;">Ingresar</button>
+            </form>
+
+            <div id="auth-msg" class="hidden" style="margin-top:15px; color: red;"></div>
+
+            <p class="toggle-text">
+                ¿No tienes cuenta? <span id="toggle-auth">Crear cuenta</span>
+            </p>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+        <nav class="sidebar">
+            <div class="sidebar-top">
+                <div class="logo">
+                    <span class="material-icons-round">inventory_2</span> INVENTARIO
+                </div>
+                <div class="menu-item active">
+                    <span class="material-icons-round">dashboard</span> Dashboard
+                </div>
+                <div class="menu-item">
+                    <span class="material-icons-round">list</span> Productos
+                </div>
+                <div class="menu-item">
+                    <span class="material-icons-round">settings</span> Configuración
+                </div>
+            </div>
+            <div class="sidebar-bottom">
+                <button onclick="logout()" class="btn btn-logout">
+                    <span class="material-icons-round">logout</span> Cerrar Sesión
+                </button>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <div class="header">
+                <h2>Gestión de Productos</h2>
+                <div class="user-info">
+                    <span>Administrador</span>
+                    <div class="avatar">A</div>
+                </div>
+            </div>
+
+            <div class="add-product-panel">
+                <h3>Agregar Nuevo Artículo</h3>
+                <form id="productForm" class="form-grid">
+                    <div class="form-group">
+                        <label>Nombre del Producto</label>
+                        <input type="text" id="prod-nombre" placeholder="Ej. iPhone 15 Pro" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Precio ($)</label>
+                        <input type="number" id="prod-precio" placeholder="0.00" step="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Stock</label>
+                        <input type="number" id="prod-stock" placeholder="0" required>
+                    </div>
+                    <div class="button-group">
+                        <button type="submit" class="btn btn-primary">
+                            <span class="material-icons-round">add</span> Guardar
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="lista-productos" class="grid-container">
+                <p style="color: #6b7280;">Cargando inventario...</p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_URL = '/api';
+        let isLogin = true;
+
+        const toggleBtn = document.getElementById('toggle-auth');
+        toggleBtn.addEventListener('click', () => {
+            isLogin = !isLogin;
+            document.getElementById('auth-title').innerText = isLogin ? 'Bienvenido' : 'Crear Cuenta';
+            document.getElementById('auth-subtitle').innerText = isLogin ? 'Accede a tu panel de control' : 'Registra tus datos';
+            document.getElementById('auth-btn-text').innerText = isLogin ? 'Ingresar' : 'Registrarse';
+            toggleBtn.innerText = isLogin ? 'Crear cuenta' : 'Iniciar sesión';
+            document.getElementById('group-nombre').classList.toggle('hidden', isLogin);
+            document.getElementById('auth-msg').classList.add('hidden');
+        });
+
+        document.getElementById('authForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const nombre = document.getElementById('nombre').value;
+            const endpoint = isLogin ? '/auth/login' : '/auth/register';
+
+            try {
+                const res = await fetch(API_URL + endpoint, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(isLogin ? { email, password } : { email, password, nombre })
+                });
+                const data = await res.json();
+                
+                if (res.ok) {
+                    if (isLogin) {
+                        localStorage.setItem('token', data.token);
+                        iniciarApp();
+                    } else {
+                        alert('Registro exitoso. Iniciando sesión...');
+                        isLogin = true; toggleBtn.click();
+                    }
+                } else {
+                    const msg = document.getElementById('auth-msg');
+                    msg.innerText = data.msg || 'Error';
+                    msg.classList.remove('hidden');
+                }
+            } catch (err) { console.error(err); }
+        });
+
+        function iniciarApp() {
+            document.getElementById('auth-view').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+            cargarProductos();
+        }
+
+        function logout() { localStorage.removeItem('token'); location.reload(); }
+
+        async function cargarProductos() {
+            const token = localStorage.getItem('token');
+            if(!token) return logout();
+            const res = await fetch(API_URL + '/productos', { headers: { 'Authorization': token } });
+            if(res.status === 401) return logout();
+            const productos = await res.json();
+            const lista = document.getElementById('lista-productos');
+            lista.innerHTML = '';
+            
+            if(productos.length === 0) lista.innerHTML = '<p>No hay productos.</p>';
+
+            productos.forEach(prod => {
+                const precio = parseFloat(prod.precio).toFixed(2);
+                lista.innerHTML += `
+                    <div class="product-card">
+                        <div class="stock-badge">Stock: ${prod.stock}</div>
+                        <div class="card-icon"><span class="material-icons-round">inventory_2</span></div>
+                        <div class="card-title">${prod.nombre}</div>
+                        <div class="card-price">$${precio}</div>
+                    </div>
+                `;
+            });
+        }
+
+        document.getElementById('productForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nombre = document.getElementById('prod-nombre').value;
+            const precio = document.getElementById('prod-precio').value;
+            const stock = document.getElementById('prod-stock').value;
+            const token = localStorage.getItem('token');
+            const res = await fetch(API_URL + '/productos', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
+                body: JSON.stringify({ nombre, precio, stock })
+            });
+            if (res.ok) { cargarProductos(); e.target.reset(); }
+        });
+
+        if (localStorage.getItem('token')) iniciarApp();
+    </script>
+</body>
+</html>
